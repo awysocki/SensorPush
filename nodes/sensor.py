@@ -18,6 +18,7 @@ class SensorPushSensorNode(Node):
         {"driver": "GV5", "value": 0, "uom": 56},
         {"driver": "GV6", "value": 0, "uom": 56},
         {"driver": "GV7", "value": 0, "uom": 17},
+        {"driver": "GV8", "value": 0, "uom": 25},
     ]
 
     commands = {}
@@ -46,6 +47,7 @@ class SensorPushSensorNode(Node):
         signal_dbm: float | None,
         barometric: float | None,
         heat_index_f: float | None,
+        sensor_type_index: int,
     ) -> None:
         has_changes = self._set_driver_if_changed("ST", 1 if connected else 0)
 
@@ -65,6 +67,7 @@ class SensorPushSensorNode(Node):
             has_changes = self._set_driver_if_changed("GV6", round(float(barometric), 2)) or has_changes
         if heat_index_f is not None:
             has_changes = self._set_driver_if_changed("GV7", round(float(heat_index_f), 1)) or has_changes
+        has_changes = self._set_driver_if_changed("GV8", int(sensor_type_index)) or has_changes
 
         if has_changes:
             self.reportDrivers()

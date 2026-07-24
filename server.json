@@ -8,7 +8,7 @@
   "longPoll": 300,
   "restart": true,
   "interface": "mqtt",
-  "version": "2026.7.46",
+  "version": "2026.7.50",
   "discover": true,
   "oauth": false,
   "status_node": null,
@@ -51,6 +51,12 @@
       "isRequired": false
     },
     {
+      "name": "sensor_ntfy_ignore_list",
+      "title": "Sensor ntfy Ignore List",
+      "desc": "Comma-separated sensor names to ignore for ntfy online/offline alerts.",
+      "isRequired": false
+    },
+    {
       "name": "ntfy_topic",
       "title": "ntfy Topic",
       "desc": "Optional: set to enable push notifications via ntfy.",
@@ -72,10 +78,10 @@
   "credits": [
     {
       "title": "SensorPush",
-      "version": "2026.7.46"
+      "version": "2026.7.50"
     }
   ],
-  "profile_version": "9",
+  "profile_version": "11",
   "description": "PG3 for SensorPush cloud API with configurable short/long poll update mode.",
   "id": "sensorpush"
 }

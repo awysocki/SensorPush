@@ -18,8 +18,9 @@ class SensorPushGatewayNode(Node):
         super().__init__(polyglot, primary, address, name)
         self._online_state = self.drivers[0].get("value", 0)
 
-    def set_online(self, online: bool) -> None:
-        next_state = 1 if online else 0
+    def set_status(self, online: bool, paired: bool) -> None:
+        # ST values: 0=Disconnected, 1=Connected, 2=Not Paired.
+        next_state = 2 if not paired else (1 if online else 0)
         if self._online_state == next_state:
             return
         self.setDriver("ST", next_state)

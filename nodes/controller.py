@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import os
+from pathlib import Path
 from datetime import datetime, timezone
 from typing import Any, Dict, Iterable
 
@@ -22,6 +23,11 @@ LOGGER = udi_interface.LOGGER
 
 class SensorPushController(Node):
     id = "controller"
+    SENSOR_TYPE_INDEX = {
+        "HT1": 1,
+        "HT.W": 2,
+        "HTP.XW": 3,
+    }
     PARAM_NOTICE_KEY = "sensorpush_required_params"
     TYPED_PARAM_SCHEMA = [
         {"name": "sensorpush_email", "title": "SensorPush Email", "desc": "Required SensorPush account email.", "isRequired": True},
@@ -30,6 +36,7 @@ class SensorPushController(Node):
         {"name": "fetch_limit", "title": "Fetch Limit", "desc": "How many recent samples to request per sensor (default 1).", "isRequired": False, "defaultValue": "1"},
         {"name": "sensor_offline_hours", "title": "Sensor Offline Hours", "desc": "Alert when no fresh sample is seen for this many hours (default 1).", "isRequired": False, "defaultValue": "1"},
         {"name": "sensor_offline_notify_recovery", "title": "Notify On Recovery", "desc": "Send ntfy when an offline sensor starts reporting again (default 1).", "isRequired": False, "defaultValue": "1"},
+        {"name": "sensor_ntfy_ignore_list", "title": "Sensor ntfy Ignore List", "desc": "Comma-separated sensor names to ignore for ntfy online/offline alerts.", "isRequired": False, "defaultValue": ""},
         {"name": "ntfy_topic", "title": "ntfy Topic", "desc": "Optional: set to enable push notifications via ntfy.", "isRequired": False, "defaultValue": ""},
         {"name": "ntfy_server", "title": "ntfy Server URL", "desc": "Optional: ntfy server URL.", "isRequired": False, "defaultValue": "https://ntfy.sh"},
         {"name": "ntfy_token", "title": "ntfy Access Token", "desc": "Optional bearer token for private ntfy topics.", "isRequired": False, "defaultValue": ""},
@@ -77,7 +84,7 @@ class SensorPushController(Node):
         profile_num = str(profile_num_value)
         instance_token = hashlib.md5(profile_num.encode("utf-8")).hexdigest()[:2]
         controller_address = f"ctrl_{instance_token}"
-        controller_name = f"SensorPush ({profile_num})" if profile_num_value > 0 else "SensorPush"
+        controller_name = f"SensorPush({profile_num})" if profile_num_value > 0 else "SensorPush"
 
         super().__init__(polyglot, controller_address, controller_address, controller_name)
         self.poly = polyglot
@@ -86,6 +93,7 @@ class SensorPushController(Node):
         self._gateway_addr_prefix = f"g{instance_token}_"
         self._runtime_config = RuntimeConfig()
         self._client: SensorPushClient | None = None
+        self._server_version = self._resolve_server_version()
         self._last_poll_utc: datetime | None = None
         self._typed_params_data: Dict[str, Any] = {}
         self._sensor_last_seen_utc: Dict[str, datetime] = {}
@@ -149,12 +157,37 @@ class SensorPushController(Node):
         if not text:
             return None
 
-        truthy = {"1", "true", "yes", "y", "on", "online", "connected", "up", "available"}
-        falsy = {"0", "false", "no", "n", "off", "offline", "disconnected", "down", "unavailable"}
+        normalized = text.replace("_", " ").replace("-", " ")
 
-        if text in truthy:
+        truthy = {
+            "1",
+            "true",
+            "yes",
+            "y",
+            "on",
+            "online",
+            "connected",
+            "up",
+            "available",
+            "paired",
+        }
+        falsy = {
+            "0",
+            "false",
+            "no",
+            "n",
+            "off",
+            "offline",
+            "disconnected",
+            "down",
+            "unavailable",
+            "not paired",
+            "unpaired",
+        }
+
+        if normalized in truthy:
             return True
-        if text in falsy:
+        if normalized in falsy:
             return False
         return None
 
@@ -198,6 +231,51 @@ class SensorPushController(Node):
                     return parsed
 
         return True
+
+    def _extract_gateway_paired(self, gateway_data: Any) -> bool:
+        if not isinstance(gateway_data, dict):
+            return True
+
+        # Some API payloads expose pairing as paired/isPaired, while others
+        # use inverse flags like notPaired/unpaired.
+        def normalize_key(raw_key: Any) -> str:
+            return "".join(ch for ch in str(raw_key).strip().lower() if ch.isalnum())
+
+        pending: list[Any] = [gateway_data]
+        while pending:
+            current = pending.pop(0)
+            if isinstance(current, dict):
+                for key, value in current.items():
+                    normalized_key = normalize_key(key)
+
+                    if normalized_key in ("notpaired", "isnotpaired", "unpaired", "isunpaired"):
+                        parsed = self._coerce_bool(value)
+                        if parsed is not None:
+                            return not parsed
+
+                    if normalized_key in ("paired", "ispaired"):
+                        if value is None:
+                            # SensorPush can return paired=null for gateways that are
+                            # visible in cloud but not paired to this account.
+                            return False
+                        parsed = self._coerce_bool(value)
+                        if parsed is not None:
+                            return parsed
+
+                    if isinstance(value, (dict, list)):
+                        pending.append(value)
+            elif isinstance(current, list):
+                for item in current:
+                    if isinstance(item, (dict, list)):
+                        pending.append(item)
+
+        # Default to paired when the API omits this field.
+        return True
+
+    @classmethod
+    def _sensor_type_index(cls, sensor_type: str | None) -> int:
+        normalized = str(sensor_type or "").strip().upper()
+        return cls.SENSOR_TYPE_INDEX.get(normalized, 0)
 
     def _ensure_required_params(self) -> bool:
         params = self._get_custom_params()
@@ -410,6 +488,11 @@ class SensorPushController(Node):
     ) -> None:
         age_hours = (now_utc - last_seen_utc).total_seconds() / 3600.0
         alert_key = sensor_id
+        ignored_targets = self._runtime_config.sensor_ntfy_ignore_list or set()
+        ignore_ntfy = (
+            sensor_name.strip().lower() in ignored_targets
+            or sensor_id.strip().lower() in ignored_targets
+        )
 
         if offline and alert_key not in self._sensor_offline_alerted:
             self._sensor_offline_alerted.add(alert_key)
@@ -421,28 +504,35 @@ class SensorPushController(Node):
                 age_hours,
                 self._runtime_config.sensor_offline_hours,
             )
-            self._notify_ntfy(
-                title="Sensor offline",
-                message=(
-                    f"Sensor '{sensor_name}' ({sensor_id}) is offline after {age_hours:.1f}h "
-                    f"(threshold {self._runtime_config.sensor_offline_hours:.1f}h)."
-                ),
-                tags="warning,sensorpush",
-            )
+            if not ignore_ntfy:
+                self._notify_ntfy(
+                    title="Sensor offline",
+                    message=(
+                        f"Sensor '{sensor_name}' ({sensor_id}) is offline after {age_hours:.1f}h "
+                        f"(threshold {self._runtime_config.sensor_offline_hours:.1f}h)."
+                    ),
+                    tags="warning,sensorpush",
+                )
             return
 
         if not offline and alert_key in self._sensor_offline_alerted:
             self._sensor_offline_alerted.remove(alert_key)
             LOGGER.info("Sensor recovered from offline state: %s (%s)", sensor_name, sensor_id)
-            if self._runtime_config.sensor_offline_notify_recovery:
+            if self._runtime_config.sensor_offline_notify_recovery and not ignore_ntfy:
                 self._notify_ntfy(
                     title="Sensor online",
                     message=f"Sensor '{sensor_name}' ({sensor_id}) is reporting again.",
                     tags="white_check_mark,sensorpush",
                 )
 
-    def _handle_gateway_state(self, gateway_id: str, gateway_name: str, online: bool) -> None:
+    def _handle_gateway_state(self, gateway_id: str, gateway_name: str, online: bool, paired: bool) -> None:
         alert_key = gateway_id
+
+        if not paired:
+            if alert_key in self._gateway_offline_alerted:
+                self._gateway_offline_alerted.remove(alert_key)
+            LOGGER.info("Gateway is visible but not paired: %s (%s)", gateway_name, gateway_id)
+            return
 
         if not online and alert_key not in self._gateway_offline_alerted:
             self._gateway_offline_alerted.add(alert_key)
@@ -520,6 +610,17 @@ class SensorPushController(Node):
                 vpd_kpa = self._calc_vpd_kpa(temperature_f, humidity_pct)
 
             signal_dbm = self._first_float(sensor_data, ("rssi", "signal", "signal_dbm", "signalStrength"))
+            sensor_type = None
+            if isinstance(sensor_data, dict):
+                sensor_type = str(
+                    sensor_data.get("device_type")
+                    or sensor_data.get("sensor_type")
+                    or sensor_data.get("type")
+                    or sensor_data.get("model")
+                    or ""
+                ).strip() or None
+            sensor_type_index = self._sensor_type_index(sensor_type)
+
             barometric = self._first_float(
                 latest_sample,
                 ("barometric", "barometric_pressure", "pressure", "pressure_inhg", "pressure_hpa"),
@@ -544,6 +645,7 @@ class SensorPushController(Node):
                 signal_dbm=signal_dbm,
                 barometric=barometric,
                 heat_index_f=heat_index_f,
+                sensor_type_index=sensor_type_index,
             )
 
         existing_sensor_addresses = {
@@ -604,8 +706,29 @@ class SensorPushController(Node):
                 LOGGER.info("Created child gateway node: %s (%s)", gateway_name, address)
 
             online = self._extract_gateway_online(gateway_data)
-            node.set_online(online)
-            self._handle_gateway_state(gateway_id_text, gateway_name, online)
+            paired = self._extract_gateway_paired(gateway_data)
+            computed_st = 2 if not paired else (1 if online else 0)
+
+            gateway_debug_fields: Dict[str, Any] = {}
+            if isinstance(gateway_data, dict):
+                for key, value in gateway_data.items():
+                    key_text = str(key)
+                    key_norm = key_text.strip().lower()
+                    if any(token in key_norm for token in ("pair", "online", "status", "state", "connect", "reach")):
+                        gateway_debug_fields[key_text] = value
+
+            LOGGER.debug(
+                "Gateway status diag: name=%s id=%s paired=%s online=%s st=%s raw_fields=%s",
+                gateway_name,
+                gateway_id_text,
+                paired,
+                online,
+                computed_st,
+                gateway_debug_fields,
+            )
+
+            node.set_status(online=online, paired=paired)
+            self._handle_gateway_state(gateway_id_text, gateway_name, online=online, paired=paired)
 
         existing_gateway_addresses = {
             address
@@ -658,6 +781,7 @@ class SensorPushController(Node):
             "fetch_limit",
             "sensor_offline_hours",
             "sensor_offline_notify_recovery",
+            "sensor_ntfy_ignore_list",
             "ntfy_topic",
             "ntfy_server",
             "ntfy_token",
@@ -722,6 +846,27 @@ class SensorPushController(Node):
         )
         return merged
 
+    def _resolve_server_version(self) -> str:
+        config = getattr(self.poly, "polyConfig", None) or {}
+        for key in ("version", "nodeVersion", "serverVersion"):
+            raw_value = config.get(key)
+            if raw_value is not None and str(raw_value).strip():
+                return str(raw_value).strip()
+
+        try:
+            server_json_path = Path(__file__).resolve().parent.parent / "server.json"
+            server_json = json.loads(server_json_path.read_text(encoding="utf-8"))
+            raw_version = server_json.get("version")
+            if raw_version is not None and str(raw_version).strip():
+                return str(raw_version).strip()
+        except Exception:
+            LOGGER.debug("Unable to resolve server version from server.json", exc_info=True)
+
+        return "unknown"
+
+    def _startup_ntfy_message(self) -> str:
+        return f"SensorPush node server started and is running. Version: {self._server_version}."
+
     def _reload_config(self, custom_params: Dict[str, str] | None = None) -> None:
         if custom_params is None:
             custom_params = self._get_custom_params()
@@ -771,7 +916,7 @@ class SensorPushController(Node):
         if startup_topic:
             self._notify_ntfy(
                 title="SensorPush started",
-                message="SensorPush node server started and is running.",
+                message=self._startup_ntfy_message(),
                 tags="rocket,sensorpush",
             )
             self._startup_notified = True
@@ -799,7 +944,7 @@ class SensorPushController(Node):
         if current_topic and not self._startup_notified:
             self._notify_ntfy(
                 title="SensorPush started",
-                message="SensorPush node server started and is running.",
+                message=self._startup_ntfy_message(),
                 tags="rocket,sensorpush",
             )
             self._startup_notified = True
