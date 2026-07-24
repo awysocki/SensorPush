@@ -2,6 +2,10 @@
 
 PG3 node server for polling SensorPush Gateway Cloud API.
 
+## Release Notes
+
+- 2026.7.51: Drivers now update only when a polled value changes from the previous value.
+
 ## Current Scope
 
 - Poll SensorPush cloud API endpoints.
