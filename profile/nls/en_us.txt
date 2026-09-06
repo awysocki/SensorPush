@@ -22,7 +22,9 @@ ST-sensor-GV5-NAME = Signal (dBm)
 ST-sensor-GV6-NAME = Barometric
 ST-sensor-GV7-NAME = Heat Index (F)
 ST-sensor-GV8-NAME = Device Type
+ST-sensor-GV9-NAME = Last Cloud Update
 ST-sp_gateway-ST-NAME = Gateway Status
+ST-sp_gateway-GV0-NAME = Last Cloud Poll
 
 CMD-controller-QUERY-NAME = Query
 

@@ -27,6 +27,7 @@
       <st id="GV6" editor="barometric_pressure" />
       <st id="GV7" editor="heat_index_f" />
       <st id="GV8" editor="sensor_type_index" />
+      <st id="GV9" editor="date_time" />
     </sts>
     <cmds>
       <sends />
@@ -37,6 +38,7 @@
   <nodeDef id="sp_gateway" nls="sp_gateway">
     <sts>
       <st id="ST" editor="onoff" />
+      <st id="GV0" editor="date_time" />
     </sts>
     <cmds>
       <sends />

@@ -440,6 +440,44 @@ class SensorPushController(Node):
                     return parsed
         return None
 
+    def _extract_sensor_last_update_utc(self, sensor_data: Any) -> datetime | None:
+        if not isinstance(sensor_data, dict):
+            return None
+
+        timestamp_keys = (
+            "lastSeen",
+            "lastSeenAt",
+            "lastUpdated",
+            "updatedAt",
+            "lastSample",
+            "lastSampleTime",
+        )
+        for key in timestamp_keys:
+            parsed = self._parse_timestamp_utc(sensor_data.get(key))
+            if parsed is not None:
+                return parsed
+        return None
+
+    def _extract_gateway_last_poll_utc(self, gateway_data: Any) -> datetime | None:
+        if not isinstance(gateway_data, dict):
+            return None
+
+        timestamp_keys = (
+            "lastPoll",
+            "lastPolled",
+            "lastPollDate",
+            "lastPollTime",
+            "lastSeen",
+            "lastSeenAt",
+            "lastUpdated",
+            "updatedAt",
+        )
+        for key in timestamp_keys:
+            parsed = self._parse_timestamp_utc(gateway_data.get(key))
+            if parsed is not None:
+                return parsed
+        return None
+
     def _is_sensor_offline(self, last_seen_utc: datetime | None, now_utc: datetime) -> bool:
         if last_seen_utc is None:
             return False
@@ -578,8 +616,9 @@ class SensorPushController(Node):
             if isinstance(samples, list) and samples and isinstance(samples[0], dict):
                 latest_sample = samples[0]
 
-            last_seen_utc = self._sensor_last_seen_utc.get(sensor_id_text)
             parsed_sample_time = self._extract_sample_time_utc(latest_sample) if latest_sample else None
+            cloud_update_utc = parsed_sample_time or self._extract_sensor_last_update_utc(sensor_data)
+            last_seen_utc = self._sensor_last_seen_utc.get(sensor_id_text)
             if parsed_sample_time is not None:
                 last_seen_utc = parsed_sample_time
             elif latest_sample or last_seen_utc is None:
@@ -646,6 +685,7 @@ class SensorPushController(Node):
                 barometric=barometric,
                 heat_index_f=heat_index_f,
                 sensor_type_index=sensor_type_index,
+                last_cloud_update_epoch=int(cloud_update_utc.timestamp()) if cloud_update_utc is not None else None,
             )
 
         existing_sensor_addresses = {
@@ -707,6 +747,7 @@ class SensorPushController(Node):
 
             online = self._extract_gateway_online(gateway_data)
             paired = self._extract_gateway_paired(gateway_data)
+            last_poll_utc = self._extract_gateway_last_poll_utc(gateway_data)
             computed_st = 2 if not paired else (1 if online else 0)
 
             gateway_debug_fields: Dict[str, Any] = {}
@@ -728,6 +769,8 @@ class SensorPushController(Node):
             )
 
             node.set_status(online=online, paired=paired)
+            if last_poll_utc is not None:
+                node.set_last_poll(int(last_poll_utc.timestamp()))
             self._handle_gateway_state(gateway_id_text, gateway_name, online=online, paired=paired)
 
         existing_gateway_addresses = {

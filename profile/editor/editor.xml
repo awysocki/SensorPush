@@ -30,4 +30,7 @@
   <editor id="sensor_type_index">
     <range uom="25" min="0" max="10" nls="sensor_type_index" />
   </editor>
+  <editor id="date_time">
+    <range uom="151" min="0" max="2147483647" />
+  </editor>
 </editors>

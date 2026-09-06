@@ -10,6 +10,7 @@ class SensorPushGatewayNode(Node):
 
     drivers = [
         {"driver": "ST", "value": 0, "uom": 25},
+        {"driver": "GV0", "value": 0, "uom": 151},
     ]
 
     commands = {}
@@ -26,3 +27,6 @@ class SensorPushGatewayNode(Node):
         self.setDriver("ST", next_state)
         self._online_state = next_state
         self.reportDrivers()
+
+    def set_last_poll(self, epoch_seconds: int) -> None:
+        self.setDriver("GV0", epoch_seconds)

@@ -32,6 +32,7 @@ Child node metrics currently include:
 - Dew point (F)
 - VPD (kPa)
 - Signal (dBm, when provided by API)
+- Last Cloud Update (latest sensor reading time returned by SensorPush)
 
 ## Per-Gateway Node Lifecycle
 
@@ -44,6 +45,7 @@ Each SensorPush gateway is represented as a dedicated PG3 child node under the c
 Gateway node metrics currently include:
 
 - Status (Connected, Disconnected, Not Paired)
+- Last Cloud Poll (the most recent gateway poll date returned by SensorPush)
 
 `Not Paired` is set when the gateway payload includes `PAIRED=false`.
 
