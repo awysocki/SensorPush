@@ -730,6 +730,15 @@ class SensorPushController(Node):
             self._gateway_defs_refreshed = True
 
         active_addresses: set[str] = set()
+        
+        # Log all gateway IDs from API
+        gateway_ids_from_api = [str(gw_id) for gw_id in gateways.keys()]
+        LOGGER.info(
+            "Processing %d gateways from API: %s",
+            len(gateway_ids_from_api),
+            ", ".join(gateway_ids_from_api),
+        )
+        
         for gateway_id, gateway_data in gateways.items():
             gateway_id_text = str(gateway_id)
             address = self._gateway_address(gateway_id_text)
@@ -794,6 +803,14 @@ class SensorPushController(Node):
             if isinstance(address, str) and address.startswith(self._gateway_addr_prefix)
         }
         offline_addresses = sorted(existing_gateway_addresses - active_addresses)
+        
+        if offline_addresses:
+            LOGGER.info(
+                "Deleting %d gateways not in current API response: %s",
+                len(offline_addresses),
+                ", ".join(offline_addresses),
+            )
+        
         for address in offline_addresses:
             try:
                 self._delete_node(address)
