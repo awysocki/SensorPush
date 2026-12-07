@@ -610,6 +610,11 @@ class SensorPushController(Node):
                 node = SensorPushSensorNode(self.poly, address=address, name=sensor_name, primary=self.address)
                 self.poly.addNode(node)
                 LOGGER.info("Created child sensor node: %s (%s)", sensor_name, address)
+            else:
+                # Update node name if it has changed (device was renamed)
+                if node.name != sensor_name:
+                    LOGGER.info("Sensor renamed: %s -> %s (%s)", node.name, sensor_name, address)
+                    node.name = sensor_name
 
             latest_sample: Dict[str, Any] = {}
             samples = sample_map.get(sensor_id)
@@ -709,7 +714,7 @@ class SensorPushController(Node):
 
         return offline_count
 
-    def _sync_gateway_nodes(self, gateways: Dict[str, Any]) -> None:
+    def _sync_gateway_nodes(self, gateways: Dict[str, Any], poll_utc: datetime | None = None) -> None:
         if not self._gateway_defs_refreshed:
             existing_gateway_addresses = {
                 address
@@ -744,10 +749,20 @@ class SensorPushController(Node):
                 node = SensorPushGatewayNode(self.poly, address=address, name=gateway_name, primary=self.address)
                 self.poly.addNode(node)
                 LOGGER.info("Created child gateway node: %s (%s)", gateway_name, address)
+            else:
+                # Update node name if it has changed (device was renamed)
+                if node.name != gateway_name:
+                    LOGGER.info("Gateway renamed: %s -> %s (%s)", node.name, gateway_name, address)
+                    node.name = gateway_name
 
             online = self._extract_gateway_online(gateway_data)
             paired = self._extract_gateway_paired(gateway_data)
             last_poll_utc = self._extract_gateway_last_poll_utc(gateway_data)
+            
+            # Use poll time as fallback if API doesn't provide lastPoll timestamp
+            if last_poll_utc is None and poll_utc is not None:
+                last_poll_utc = poll_utc
+
             computed_st = 2 if not paired else (1 if online else 0)
 
             gateway_debug_fields: Dict[str, Any] = {}
@@ -1007,6 +1022,8 @@ class SensorPushController(Node):
             return
 
         try:
+            poll_utc = datetime.now(timezone.utc)
+
             sensors_payload = self._client.list_sensors()
             sensors = sensors_payload if isinstance(sensors_payload, dict) else {}
             sensor_ids = list(sensors.keys())
@@ -1020,7 +1037,7 @@ class SensorPushController(Node):
 
             gateways_payload = self._client.list_gateways()
             gateways = gateways_payload if isinstance(gateways_payload, dict) else {}
-            self._sync_gateway_nodes(gateways)
+            self._sync_gateway_nodes(gateways, poll_utc=poll_utc)
 
             samples_payload = self._client.get_samples(
                 sensor_ids=sensor_ids,
@@ -1030,7 +1047,6 @@ class SensorPushController(Node):
             if not isinstance(sample_map, dict):
                 sample_map = {}
 
-            poll_utc = datetime.now(timezone.utc)
             offline_count = self._sync_sensor_nodes(
                 sensors=sensors,
                 sample_map=sample_map,

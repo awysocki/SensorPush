@@ -1,0 +1,73 @@
+================================================================================
+SENSORPUSH PLUGIN - BUG FIXES SUMMARY
+================================================================================
+
+ISSUES FIXED:
+=============
+
+1. Gateway Last Poll Date Stuck
+   - Problem: Last poll timestamp on gateways wasn't updating (e.g., showed 3rd when today is 7th)
+   - Root Cause: 
+     * API might not update lastPoll field on gateway
+     * set_last_poll() method wasn't calling reportDrivers()
+   - Solution:
+     * Added reportDrivers() call in gateway.py set_last_poll()
+     * Use current poll time as fallback when API doesn't provide lastPoll
+     * Gateways now sync on every poll cycle (not just startup)
+
+2. Stale Device Names After Rename
+   - Problem: When a device was renamed in SensorPush, both old and new names appeared in ISY
+   - Root Cause: Node name wasn't being updated when API returned new name for same device ID
+   - Solution:
+     * Added name-update logic for sensors in controller.py
+     * Added name-update logic for gateways in controller.py
+     * Nodes now detect name changes and update automatically
+
+FILES MODIFIED:
+===============
+
+1. nodes/gateway.py
+   - Line 30: Added reportDrivers() call in set_last_poll()
+
+2. nodes/controller.py
+   - Line 615-619: Added sensor name-update logic
+   - Line 752-756: Added gateway name-update logic
+   - Line 717: Updated _sync_gateway_nodes() signature to accept poll_utc
+   - Line 758-760: Added fallback for last poll timestamp
+   - Line 1023: Moved poll_utc creation to start of _run_poll_cycle()
+   - Line 1039: Updated _sync_gateway_nodes() call to pass poll_utc
+
+TESTING CHECKLIST:
+==================
+
+[ ] Gateway last poll timestamp updates on each poll cycle
+[ ] Last poll timestamp is current (within 1-2 minutes of real time)
+[ ] Device names update correctly when renamed in SensorPush
+[ ] No duplicate devices appear after a rename
+[ ] Gateways still show proper online/offline status
+[ ] Sensors still update normally
+[ ] No log errors or exceptions
+
+POLLING SCHEDULE:
+=================
+
+Short Poll Mode (use_short_poll_updates=1):
+  - Every 60 seconds
+
+Long Poll Mode (use_short_poll_updates=0):  
+  - Every 300 seconds (5 minutes)
+
+Always:
+  - On plugin startup
+  - When configuration changes
+  - On manual query command
+
+BACKWARD COMPATIBILITY:
+=======================
+
+✓ No breaking changes
+✓ No new configuration required
+✓ No changes to node structure
+✓ Fully backward compatible with existing installations
+
+================================================================================

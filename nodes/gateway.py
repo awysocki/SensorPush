@@ -30,3 +30,4 @@ class SensorPushGatewayNode(Node):
 
     def set_last_poll(self, epoch_seconds: int) -> None:
         self.setDriver("GV0", epoch_seconds)
+        self.reportDrivers()
