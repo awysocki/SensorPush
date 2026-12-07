@@ -1,0 +1,75 @@
+╔════════════════════════════════════════════════════════════════════╗
+║          SESSION COMPLETE - COMPREHENSIVE ANSWER PROVIDED          ║
+╚════════════════════════════════════════════════════════════════════╝
+
+YOUR QUESTION:
+  "When does eisy delete all the nodes for a plugin?"
+
+DIRECT ANSWER:
+  ✅ Only when the plugin is REMOVED/UNINSTALLED
+  ❌ NOT when plugin is stopped or restarted
+  
+  Nodes persist across restarts by design (graceful recovery)
+
+WHY THIS MATTERS FOR YOUR ISSUE:
+  Device duplication after rename happens because:
+  1. Gateway name changes = API key changes
+  2. Old node should be deleted by plugin code
+  3. eisy does NOT auto-delete (by design)
+  4. Our deletion code may be failing silently
+  5. Enhanced logging now shows if deletion works
+
+WHAT WE FIXED:
+  ✅ Issue #1: Gateway last poll timestamp (FIXED in prior session)
+  ✅ Issue #2: Added enhanced error logging (DIAGNOSTIC - this session)
+  
+  When you restart and rename a device, logs will show:
+  - SUCCESS: "Node deletion succeeded using method delNode: gXXXXX"
+  - FAILURE: "Node deletion attempt failed with delNode: gXXXXX - error: [reason]"
+
+NEW DOCUMENTATION CREATED:
+  📄 ANSWER_WHEN_DOES_EISY_DELETE_NODES.md ← Full answer to your Q
+  📄 START_HERE.md ← Quick start guide
+  📄 QUICK_ANSWER.txt ← One-page summary
+  📄 TESTING_CHECKLIST.md ← 5-minute test
+  📄 LATEST_CHANGES.md ← This session's changes
+  📄 DOCUMENTATION_INDEX.md ← Map of all docs
+  
+  Plus all previous documentation from prior session
+
+NEXT STEPS:
+  1. Deploy updated code (already in repo)
+  2. Restart SensorPush plugin completely
+  3. Rename a gateway in SensorPush app
+  4. Restart plugin again
+  5. Check plugin logs for deletion messages
+  6. Share results
+
+CODE STATUS:
+  ✅ nodes/controller.py modified (1 file, +13 lines)
+  ✅ All files compile without errors
+  ✅ Enhanced error logging added
+  ✅ Ready for testing
+
+TEST RESULT WILL TELL US:
+  ✅ If deletion works → Issue FIXED
+  ❌ If deletion fails → Share error message, we'll fix
+  🔍 Exactly what's happening → Logs will show
+
+════════════════════════════════════════════════════════════════════
+
+KEY FILES TO READ:
+
+1. For quick answer to your question:
+   → ANSWER_WHEN_DOES_EISY_DELETE_NODES.md
+
+2. For testing instructions:
+   → START_HERE.md or TESTING_CHECKLIST.md
+
+3. For complete understanding:
+   → NODE_PERSISTENCE_EXPLAINED.md
+
+4. For all documentation:
+   → DOCUMENTATION_INDEX.md
+
+════════════════════════════════════════════════════════════════════

@@ -1,0 +1,36 @@
+QUICK ANSWER: When Does eisy Delete Plugin Nodes?
+==================================================
+
+AUTOMATIC DELETION:
+  When plugin is REMOVED/UNINSTALLED
+  → eisy automatically deletes ALL nodes for that plugin
+  → This is automatic, plugin doesn't need to do anything
+  → Triggered by DELETE event in udi_interface
+
+NOT AUTOMATIC:
+  When plugin is STOPPED
+  → Nodes remain in ISY database
+  
+  When plugin is RESTARTED
+  → Nodes remain in ISY database
+  
+  When plugin runs again
+  → Can query and re-use existing nodes
+
+WHY THIS MATTERS FOR YOUR ISSUE:
+  Nodes persist across restarts
+  → Our plugin must handle its own cleanup
+  → Must delete old nodes when devices are renamed
+  → Must create new nodes for current API data
+  → This is what we're debugging with enhanced logging
+
+THE FIX:
+  We added better error logging to show IF node deletion works
+  When you restart and rename a device, logs will show:
+  
+  SUCCESS: "Node deletion succeeded using method delNode: gXXXXX"
+  FAILURE: "Node deletion attempt failed with delNode: gXXXXX - error: [reason]"
+  
+  Share that log output to tell us if the fix is working
+
+For complete details, see: EISY_NODE_DELETION_BEHAVIOR.md
