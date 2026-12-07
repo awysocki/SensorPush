@@ -323,8 +323,14 @@ class SensorPushController(Node):
         for method_name in ("delNode", "deleteNode"):
             deleter = getattr(self.poly, method_name, None)
             if callable(deleter):
-                deleter(address)
-                return
+                try:
+                    deleter(address)
+                    LOGGER.debug("Node deletion succeeded using method %s: %s", method_name, address)
+                    return
+                except Exception as e:
+                    LOGGER.warning("Node deletion attempt failed with %s: %s - error: %s", method_name, address, e)
+                    continue
+        LOGGER.error("No working node deletion method available on polyglot interface for %s", address)
         raise RuntimeError("No node deletion method available on polyglot interface")
 
     def _describe_sensor(self, sensor_id: Any, sensor_data: Any) -> str:
